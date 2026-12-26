@@ -13,7 +13,9 @@ import publish
 
 class History(unittest.TestCase):
     def setUp(self):
-        self.root = Path(tempfile.mkdtemp(prefix="release-fixture-")).resolve()
+        temp = tempfile.TemporaryDirectory(prefix="release-fixture-")
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
         test_cfg = {"repository": "owner/demo", "branch": "main", "initial": "0.2.0", "summary": "首次交付"}
         for attr, value in [("CONFIG", test_cfg), ("ROOT", self.root)]:
             scope = patch.object(agent, attr, value)
@@ -206,7 +208,9 @@ class MemoryGitHub:
 class Delivery(unittest.TestCase):
     def setUp(self):
         self.client = MemoryGitHub()
-        self.out = Path(tempfile.mkdtemp(prefix="delivery-")).resolve()
+        temp = tempfile.TemporaryDirectory(prefix="delivery-")
+        self.addCleanup(temp.cleanup)
+        self.out = Path(temp.name).resolve()
         self.record = {"repository": agent.CONFIG["repository"], "head": "f" * 40,
                        "tag": "v1.2.3", "version": "1.2.3", "body": "修复展示"}
         scope = patch.dict(assets.CONFIG, assets=["demo-{version}.zip"])
@@ -219,6 +223,15 @@ class Delivery(unittest.TestCase):
 
     def deliver(self):
         return publish.publish(self.client, self.record, self.out, 1)
+
+    def test_reject_workspace_aliases(self):
+        for name in ("docs/file.lnk", "demo.URL", "nested/demo.website", "start.pif"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                assets.check_name(name)
+        alias = self.out / "alias"
+        alias.hardlink_to(self.payload)
+        with self.assertRaises(ValueError):
+            assets.check_file(self.payload)
 
     def test_idempotent(self):
         first = self.deliver()

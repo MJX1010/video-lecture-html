@@ -86,7 +86,7 @@ def batch_cmd(
     video_mode: str = typer.Option("link", "--video-mode", help="link | copy | none"),
     slides_only: bool = typer.Option(False, "--slides-only"),
     dry_run: bool = typer.Option(False, "--dry-run"),
-    skip_dupes: bool = typer.Option(True, "--skip-dupes/--no-skip-dupes", help="跳过同大小重复文件"),
+    skip_dupes: bool = typer.Option(True, "--skip-dupes/--no-skip-dupes", help="跳过内容相同的非空文件"),
     sample_interval: float = typer.Option(2.0, "--sample-interval"),
     site_title: str = typer.Option("UWA Learning", "--site-title"),
     limit: int = typer.Option(0, "--limit", help="只处理前 N 个（0=全部）"),
@@ -104,7 +104,7 @@ def batch_cmd(
     if skip_dupes:
         videos, skipped_pairs = find_duplicate_videos(videos)
         for dup, kept in skipped_pairs:
-            console.print(f"[dim]skip dup[/dim] {dup.name} (== size of {kept.name})")
+            console.print(f"[dim]skip dup[/dim] {dup.name} (same content as {kept.name})")
 
     if limit > 0:
         videos = videos[:limit]
@@ -136,7 +136,7 @@ def batch_cmd(
     write_site_index(SiteIndex(title=site_title, talks=talks, out_dir=out))
     console.print(f"[bold green]done[/bold green] {len(talks)} talks → {out / 'index.html'}")
     if skipped_pairs:
-        console.print(f"[dim]skipped {len(skipped_pairs)} same-size duplicates[/dim]")
+        console.print(f"[dim]skipped {len(skipped_pairs)} identical files[/dim]")
 
 
 def enrich_cmd(

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from functools import cache
 import json
 import shutil
 from pathlib import Path
@@ -18,31 +19,19 @@ from .models import (
 )
 
 
-def _templates_dir() -> Path:
-    packaged = Path(__file__).resolve().parent.parent / "templates"
-    if (packaged / "talk.html").exists():
-        return packaged
-    here = Path(__file__).resolve()
-    for c in (
-        here.parents[3] / "templates" / "vlh",
-        here.parents[2] / "templates" / "vlh",
-    ):
-        if (c / "talk.html").exists():
-            return c
-    raise FileNotFoundError(
-        "Cannot find talk.html templates (expected under src/vlh/templates or templates/vlh)."
-    )
+TEMPLATES = Path(__file__).resolve().parents[1] / "templates"
 
 
+@cache
 def _env() -> Environment:
     return Environment(
-        loader=FileSystemLoader(str(_templates_dir())),
+        loader=FileSystemLoader(str(TEMPLATES)),
         autoescape=select_autoescape(["html", "xml"]),
     )
 
 
 def copy_static(out_dir: Path) -> None:
-    src = _templates_dir() / "styles.css"
+    src = TEMPLATES / "styles.css"
     dest_dir = out_dir / "assets"
     dest_dir.mkdir(parents=True, exist_ok=True)
     if src.exists():

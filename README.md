@@ -16,22 +16,16 @@
 | 抽帧 | `ffmpeg` + hybrid-keyframe（采样/I 帧粗召回 + OpenCV 帧差 / 简化 SSIM） |
 | OCR | 可选 [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR)（`--ocr on`，默认 off） |
 | 输出 | Jinja2 静态站：`index.html` + `talks/<slug>/page.html` + `meta.json` |
-| 批处理 | 可跳过同文件大小重复；从 `【UWA 2024】标题` 类文件名解析分类做索引分组 |
+| 批处理 | 同大小的候选视频按内容去重，从 `【UWA 2024】标题` 类文件名解析分类做索引分组 |
 | 内容分析 | 规则引擎：从已有转写+关键帧生成概览/大纲/分章精读/要点；`vlh enrich` 可无重跑 ASR |
 
 **本仓库不包含模型权重**，也不上传你的视频。
 
-## 针对本机视频目录（作者环境）
+## 输入与输出
 
-```text
-D:\Notes\GeekTimeLearning\_learning\uwa_learning
-```
+把原始视频和生成站点放在 Git 仓库外，例如相邻的 `videos/` 和 `lecture-site/`。只在本机处理私人课程。
 
-该目录体量大（数十个 mp4、数 GB），**不要**提交进 Git。只在本机跑 `vlh batch`，输出到例如：
-
-```text
-D:\Notes\GeekTimeLearning\_learning\uwa_learning_html
-```
+批处理默认先按大小分组，仅对同大小的非空文件分块计算 SHA-256。内容相同时优先保留以 `【分类】` 开头的文件。`--no-skip-dupes` 可关闭去重。网页和样式统一维护在 `src/vlh/templates/`，随 Python 包安装。
 
 ## 环境要求
 
@@ -83,8 +77,8 @@ vlh process path\to\talk.mp4 -o path\to\out ^
 ### 批处理目录
 
 ```bash
-vlh batch "D:\Notes\GeekTimeLearning\_learning\uwa_learning" ^
-  -o "D:\Notes\GeekTimeLearning\_learning\uwa_learning_html" ^
+vlh batch "..\videos" ^
+  -o "..\lecture-site" ^
   --asr funasr --ocr off --lang zh --video-mode link --site-title "UWA Learning"
 ```
 

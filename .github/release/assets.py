@@ -6,6 +6,7 @@ import hashlib
 import importlib.util
 import json
 import re
+import shutil
 import zipfile
 from pathlib import Path, PurePosixPath
 
@@ -28,12 +29,13 @@ def check_name(name):
                                      ".aws", "private", "secrets", "appdata", "data"} for p in path.parts),
             f"本机数据目录 {name}")
     require(not re.search(r"(?i)(^|/)(?:\.env(?:[.].*)?|service\.json|svn_manager_config\.json|"
-                          r"AGENTS\.md|CLAUDE\.md|GEMINI\.md)$|\.(?:key|pem|p12|pfx|jks|keystore|db|sqlite|log|pyc)$", name),
+                          r"AGENTS\.md|CLAUDE\.md|GEMINI\.md)$|\.(?:key|pem|p12|pfx|jks|keystore|db|sqlite|log|pyc|lnk|url|pif|website)$", name),
             f"本机配置或凭据 {name}")
 
 
 def check_file(path):
-    require(path.is_file() and not path.is_symlink() and path.resolve() == path.absolute(),
+    require(path.is_file() and not path.is_symlink() and path.resolve() == path.absolute()
+            and path.stat().st_nlink == 1,
             f"文件缺失或包含链接 {path}")
 
 
@@ -47,7 +49,10 @@ def archive(target, files):
         for name, path in sorted(files.items()):
             entry = zipfile.ZipInfo(name, date_time=(2000, 1, 1, 0, 0, 0))
             entry.external_attr = (0o100755 if name.endswith((".sh", ".exe")) else 0o100644) << 16
-            dest.writestr(entry, path.read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
+            entry.compress_type = zipfile.ZIP_DEFLATED
+            entry.file_size = path.stat().st_size
+            with path.open("rb") as src, dest.open(entry, "w") as output:
+                shutil.copyfileobj(src, output, length=1024 * 1024)
 
 
 def files_from_git(folder, extensions):
