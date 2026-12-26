@@ -1,5 +1,6 @@
 from typer.testing import CliRunner
 
+from vlh import __version__
 from vlh.cli import app
 
 runner = CliRunner()
@@ -15,4 +16,4 @@ def test_help():
 def test_version():
     r = runner.invoke(app, ["--version"])
     assert r.exit_code == 0
-    assert "0.3.0" in r.stdout
+    assert r.stdout.strip() == f"video-lecture-html {__version__}"
