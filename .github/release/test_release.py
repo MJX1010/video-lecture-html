@@ -83,6 +83,52 @@ class History(unittest.TestCase):
         with self.assertRaises(ValueError):
             agent.prepare(agent.plan("minor"))
 
+    def test_record_accepts_grouped_breaking_changes(self):
+        self.first()
+        self.commit("feat(api)!: 调整参数")
+        self.commit("fix: 更换入口\n\nBREAKING CHANGE: 旧入口已移除")
+        doc = agent.plan()
+        for item in doc["changes"]:
+            item["text"] = "迁移调用入口和参数"
+        agent.prepare(doc)
+        self.commit("release: v1.0.0")
+        record = agent.release_record(agent.git("rev-parse", "HEAD"))
+        self.assertEqual(record["version"], "1.0.0")
+        self.assertEqual(record["body"].count("迁移调用入口和参数"), 1)
+        for item in doc["changes"]:
+            self.assertIn(item["commit"][:10], record["body"])
+
+    def test_record_rejects_downgraded_breaking_version(self):
+        self.first()
+        self.commit("feat(api)!: 更换参数")
+        agent.prepare(agent.plan())
+        log = self.root / agent.LOG
+        text = log.read_text(encoding="utf8").replace("## v1.0.0", "## v0.3.0", 1)
+        log.write_text(text, encoding="utf8")
+        self.commit("release: edited version")
+        with self.assertRaisesRegex(ValueError, "破坏性变更"):
+            agent.release_record(agent.git("rev-parse", "HEAD"))
+
+    def test_record_rejects_reclassified_breaking_change(self):
+        self.first()
+        self.commit("fix: 更换参数\n\nBREAKING CHANGE: 参数不兼容")
+        agent.prepare(agent.plan())
+        log = self.root / agent.LOG
+        text = log.read_text(encoding="utf8").replace("### 重要变更", "### 修复", 1)
+        log.write_text(text, encoding="utf8")
+        self.commit("release: edited notes")
+        with self.assertRaisesRegex(ValueError, "破坏性变更"):
+            agent.release_record(agent.git("rev-parse", "HEAD"))
+
+    def test_record_rejects_placeholder_after_prepare(self):
+        agent.prepare(agent.plan())
+        log = self.root / agent.LOG
+        text = log.read_text(encoding="utf8").replace("首次交付", "请改写为对用户可见的变化", 1)
+        log.write_text(text, encoding="utf8")
+        self.commit("release: placeholder")
+        with self.assertRaisesRegex(ValueError, "发布说明"):
+            agent.release_record(agent.git("rev-parse", "HEAD"))
+
     def test_no_other_edits_in_release(self):
         agent.prepare(agent.plan())
         (self.root / "unexpected.py").write_text("pass", encoding="utf8")

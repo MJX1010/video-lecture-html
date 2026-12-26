@@ -16,6 +16,7 @@ TITLE = "# 发布日志\n\n"
 SEMVER = r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)"
 ENTRY = re.compile(r"## v(" + SEMVER + r")\n\n<!-- base: ([0-9a-f]{40}) -->\n\n")
 GROUPS = ("重要变更", "新增", "修复", "改进", "维护")
+PLACEHOLDER = "请改写为对用户可见的变化"
 RED_FLAGS = re.compile(
     r"(?i)(?:[a-z]:[/\\]|/(?:home|Users)/|[\x00-\x1f\x7f]|<|>|\uFFFD|"
     r"(?:gh[pousr]_|github_pat_|sk-)[a-z0-9_-]{12,}|[a-z]+://\S+:\S+@|"
@@ -88,12 +89,8 @@ def latest_tag(head):
     return max(tags, key=version_key, default=None)
 
 
-def plan(bump="auto"):
-    head = git("rev-parse", "HEAD")
-    require(git("rev-parse", "--is-shallow-repository") == "false", "需要完整提交历史与版本标签")
-    old = header(read_at(head, LOG))
-    previous = latest_tag(head)
-    require((old[0] if old else None) == previous, "发布日志与标签不一致，请先取回标签或完成上次发布")
+def changes_since(previous, head):
+    """提案与最终审核都从同一段 Git 历史判定破坏性变更。"""
     items = []
     if previous:
         changes = git("log", "--no-merges", "--reverse", "--format=%H%x00%s%x00%b%x00",
@@ -105,16 +102,32 @@ def plan(bump="auto"):
             try:
                 safe_line(line)
             except ValueError:
-                line = "请改写为对用户可见的变化"
+                line = PLACEHOLDER
             items.append({"commit": sha, "group": category, "text": line})
     else:
         items = [{"commit": head, "group": "新增", "text": CONFIG["summary"]}]
     require(items, "当前提交已经发布，尚无新变更")
+    return items
+
+
+def plan(bump="auto"):
+    head = git("rev-parse", "HEAD")
+    require(git("rev-parse", "--is-shallow-repository") == "false", "需要完整提交历史与版本标签")
+    old = header(read_at(head, LOG))
+    previous = latest_tag(head)
+    require((old[0] if old else None) == previous, "发布日志与标签不一致，请先取回标签或完成上次发布")
+    items = changes_since(previous, head)
     if bump == "auto":
         groups = {row["group"] for row in items}
         bump = "major" if "重要变更" in groups else "minor" if "新增" in groups else "patch"
     return {"repository": CONFIG["repository"], "base": head, "previous": previous,
             "bump": bump, "version": next_version(previous, bump), "changes": items}
+
+
+def validate_note(text, group, breaking, major):
+    require(safe_line(text) != PLACEHOLDER, "请完成发布说明改写")
+    if breaking:
+        require(group == "重要变更" and major, "破坏性变更应保留重要变更分组并升级主版本")
 
 
 def validate_proposal(doc):
@@ -127,9 +140,7 @@ def validate_proposal(doc):
     for row, original in zip(changes, current["changes"]):
         require(isinstance(row, dict) and row.keys() == original.keys()
                 and row["commit"] == original["commit"] and row["group"] in GROUPS, "变更来源或分组不正确")
-        require(safe_line(row["text"]) != "请改写为对用户可见的变化", "请完成发布说明改写")
-        if original["group"] == "重要变更":
-            require(row["group"] == "重要变更" and doc["bump"] == "major", "破坏性变更应升级主版本")
+        validate_note(row["text"], row["group"], original["group"] == "重要变更", doc["bump"] == "major")
     return current
 
 
@@ -233,20 +244,22 @@ def release_record(head):
     body = ENTRY.sub("", log.removeprefix(TITLE), count=1)
     body = body.removesuffix("\n" + old_content) if old_content else body
     require(re.fullmatch(r"(?:### [^\n]+\n\n(?:- [^\n]+\n)+\n?)+", body), "发布说明格式错误")
-    expected = [source[:10]]
-    if previous:
-        commits = git("log", "--no-merges", "--format=%H", f"v{previous}..{source}").splitlines()
-        expected = [sha[:10] for sha in commits]
+    history = changes_since(previous, source)
+    expected = [item["commit"][:10] for item in history]
+    breaking = {item["commit"][:10] for item in history if item["group"] == "重要变更"}
+    major = version == next_version(previous, "major")
     listed = []
+    group = None
     for line in body.splitlines():
         if line.startswith("### "):
-            require(line[4:] in GROUPS, "未知发布分组")
+            group = line[4:]
+            require(group in GROUPS, "未知发布分组")
         elif line:
-            require(not RED_FLAGS.search(line) and not re.search(r"[@\[\]]|\$\{\{", line),
-                    "发布说明需要脱敏")
-            match = re.search(r"（([0-9a-f]{10}(?:, [0-9a-f]{10})*)）$", line)
+            match = re.fullmatch(r"- (.+)（([0-9a-f]{10}(?:, [0-9a-f]{10})*)）", line)
             require(match, "发布说明缺少来源提交")
-            listed.extend(match[1].split(", "))
+            ids = match[2].split(", ")
+            validate_note(match[1], group, not breaking.isdisjoint(ids), major)
+            listed.extend(ids)
     require(sorted(listed) == sorted(expected), "发布说明遗漏或重复引用了源提交")
     native = native_versions(source, version)
     changed = set(git("diff", "--name-only", "-z", source, head).rstrip("\0").split("\0"))
