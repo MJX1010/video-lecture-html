@@ -1,0 +1,17 @@
+{
+  "repository": "MJX1010/video-lecture-html",
+  "branch": "main",
+  "private": false,
+  "initial": "0.3.0",
+  "title": "视频讲稿与静态学习站生成器",
+  "summary": "提供讲稿提取、关键帧分析、可检索的静态页面和可选的 AI 增强入口。",
+  "assets": [
+    "video_lecture_html-{version}-py3-none-any.whl",
+    "video_lecture_html-{version}.tar.gz"
+  ],
+  "runner": "ubuntu-24.04",
+  "native": [
+    "pyproject.toml",
+    "src/vlh/__init__.py"
+  ]
+}

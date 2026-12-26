@@ -157,3 +157,7 @@ vlh ai-enrich path/to/uwa_html_site --only 2ce902f5 -j 4
 
 章节结果缓存于 `talks/<slug>/ai_analysis.json`，可随时续跑。失败时默认回退规则分析。
 
+
+## 版本与发布
+
+[发版指南](RELEASING.md) · [Agent 操作入口](.skills/tool-release/SKILL.md) · [工作流](.github/workflows/tool-release.yml)
